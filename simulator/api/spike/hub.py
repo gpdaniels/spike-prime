@@ -94,3 +94,57 @@ class Motion():
 
 
 motion = Motion()
+
+
+class _SimulatedDevice:
+    def __init__(self, port_name):
+        self._port = port_name
+
+    def _widget(self):
+        return simulator_gui.ports.get(self._port)
+
+    def get(self):
+        widget = self._widget()
+        if widget is None:
+            return [None]
+        if hasattr(widget, "value"):
+            return [widget.value.get()]
+        if hasattr(widget, "angle"):
+            return [widget.angle.get()]
+        return [None]
+
+
+class _SimulatedMotor:
+    def __init__(self, port_name):
+        self._port = port_name
+
+    def _widget(self):
+        return simulator_gui.ports.get(self._port)
+
+    def run_to_position(self, degrees, speed=50):
+        widget = self._widget()
+        if widget is None:
+            return
+        degrees = int(degrees) % 360
+        if hasattr(widget, "angle"):
+            widget.angle.set(degrees)
+        elif hasattr(widget, "value"):
+            widget.value.set(degrees)
+
+
+class _SimulatedPort:
+    def __init__(self, port_name):
+        self.device = _SimulatedDevice(port_name)
+        self.motor = _SimulatedMotor(port_name)
+
+
+class Port:
+    A = _SimulatedPort("A")
+    B = _SimulatedPort("B")
+    C = _SimulatedPort("C")
+    D = _SimulatedPort("D")
+    E = _SimulatedPort("E")
+    F = _SimulatedPort("F")
+
+
+port = Port()
