@@ -1,6 +1,6 @@
-# Desktop Controller
+# Desktop Controller & Simulator Setup
 
-A Linux command-line utility written in C++ that connects to a LEGO SPIKE Prime hub over Bluetooth Classic (RFCOMM/SPP) and logs incoming serial data without requiring the official LEGO apps.
+A Linux command-line utility written in C++ that connects to a LEGO SPIKE Prime hub over Bluetooth Classic (RFCOMM/SPP) and logs incoming serial data without requiring the official LEGO apps, alongside enhancements to the `tkinter` hardware simulator (`../../simulator`).
 
 ## Prerequisites
 
@@ -11,7 +11,13 @@ sudo apt-get update
 sudo apt-get install -y build-essential cmake libbluetooth-dev bluez
 ```
 
-## Building
+For the simulator GUI and screenshot support:
+
+```bash
+sudo apt-get install -y python3-tk python3-mss
+```
+
+## Building the Desktop Controller
 
 From the `controller-desktop` directory, create a `BUILD` folder and compile with CMake:
 
@@ -42,7 +48,7 @@ This produces the `controller-desktop` executable inside `BUILD/`.
 
 *(Tip: You can list already-paired devices at any time with `bluetoothctl devices`.)*
 
-## Usage
+## Running the Desktop Controller
 
 Pass your hub's Bluetooth MAC address as an argument to `controller-desktop`:
 
@@ -51,3 +57,21 @@ Pass your hub's Bluetooth MAC address as an argument to `controller-desktop`:
 ```
 
 Once connected, any serial output or JSON telemetry sent by the hub will print directly to your terminal. Press `Ctrl+C` to disconnect and exit.
+
+---
+
+## Enhanced Hardware Simulator (`../../simulator`)
+
+If you do not have a physical hub connected, you can test MicroPython scripts locally using `simulator.py`:
+
+* **Multi-Device Port Selector (`A`–`F`):** Clicking any port opens a popup menu to attach or disconnect a **Large Motor**, **Medium Motor**, **Color Sensor**, **Distance Sensor**, or **Force Sensor**.
+* **Simulated `hub.port` API (`api/spike/hub.py`):** Read attached sensor or motor values via `hub.port.<A-F>.device.get()` and move motors via `hub.port.<A-F>.motor.run_to_position(degrees)`.
+* **Non-Blocking Event Loop (`api/spike/utime.py`):** `utime.sleep()` pumps the `tkinter` GUI and accessory windows in 10 ms slices so CLI-launched scripts remain responsive.
+* **Center Button Start/Stop Toggle (`simulator.py`):** Pressing the hub's center button stops an active script cleanly and restarts the last loaded script when pressed again.
+
+### Running the Simulator
+
+```bash
+cd ~/Documents/spike-prime/simulator
+python3 simulator.py scripts/test_ports.py
+```
