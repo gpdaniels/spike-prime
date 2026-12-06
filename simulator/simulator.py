@@ -135,8 +135,32 @@ class MotorMediumWidget(PortAccessoryWidget):
         super().__init__(port, "Medium Motor", "./images/motor-medium.png", "Angle (deg)", 0, 360, 180)
 
 class ColorSensorWidget(PortAccessoryWidget):
+    COLORS = ["Black", "Magenta", "Purple", "Blue", "Azure", "Turquoise", "Green", "Yellow", "Orange", "Red", "White"]
     def __init__(self, port):
-        super().__init__(port, "Color Sensor", "./images/sensor-colour.png", "Color ID (0-10)", 0, 10, 2)
+        super().__init__(port, "Color Sensor", "./images/sensor-colour.png", "Reflected Light (%)", 0, 100, 20)
+        self.sensor_mode = tkinter.IntVar(value=1)
+        frame = tkinter.Frame(self.window)
+        frame.grid(column=0, row=3, pady=4)
+        tkinter.Radiobutton(frame, text="Color (0-10)", variable=self.sensor_mode, value=0, command=lambda: self.set_mode(0)).pack(side=tkinter.LEFT)
+        tkinter.Radiobutton(frame, text="Light (0-100%)", variable=self.sensor_mode, value=1, command=lambda: self.set_mode(1)).pack(side=tkinter.LEFT)
+        self.value.configure(command=self._on_slide)
+
+    def set_mode(self, mode):
+        self.sensor_mode.set(mode)
+        if mode == 0:
+            self.value.configure(from_=0, to=10, tickinterval=2)
+            self.value.set(min(10, self.value.get()))
+        else:
+            self.value.configure(from_=0, to=100, tickinterval=20)
+        self._on_slide(self.value.get())
+
+    def _on_slide(self, val):
+        v = int(val)
+        if self.sensor_mode.get() == 0:
+            name = self.COLORS[v] if 0 <= v < len(self.COLORS) else ""
+            self.label.configure(text=f"Color ID: {v} ({name})")
+        else:
+            self.label.configure(text=f"Reflected Light: {v}%")
 
 class DistanceSensorWidget(PortAccessoryWidget):
     def __init__(self, port):

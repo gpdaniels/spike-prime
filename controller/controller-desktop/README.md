@@ -69,6 +69,10 @@ If you do not have a physical hub connected, you can test MicroPython scripts lo
 * **Non-Blocking Event Loop (`api/spike/utime.py`):** `utime.sleep()` pumps the `tkinter` GUI and accessory windows in 10 ms slices so CLI-launched scripts remain responsive.
 * **Center Button Start/Stop Toggle (`simulator.py`):** Pressing the hub's center button stops an active script cleanly and restarts the last loaded script when pressed again.
 
+* **Dual-Mode Color Sensor (`simulator.py` & `api/spike/hub.py`):** Toggle between Color ID (`0–10` with color names) and Reflected Light (`0–100%`) via GUI radio buttons or `hub.port.<A-F>.device.mode(0|1)`.
+* **5x5 LED Matrix (`hub.display` & `hub.Image`):** Full support for `display.show()`, `display.pixel()`, `display.clear()`, `display.rotation()`, built-in icons (`Image.HAPPY`, `Image.GO_UP`, `Image.DIAMOND`, etc.), animations, and scrolling 5x5 bitmap text.
+* **Sample Scripts:** Includes `scripts/test_ports.py` and `scripts/line_follower_pid.py` (a 2-sensor PID line follower with broken-line gap crossing and live 5x5 matrix steering indicators).
+
 ### Running the Simulator
 
 ```bash
