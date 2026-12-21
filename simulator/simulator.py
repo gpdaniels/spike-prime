@@ -38,6 +38,9 @@ import time
 import tkinter
 import tkinter.filedialog
 
+class ScriptStopped(BaseException):
+    pass
+
 # To allow the api libraries to interact with the simulator gui it has to be a singleton.
 # This is one method of achieving that, more common is to put the code in a module.
 class singleton(type):
@@ -102,6 +105,70 @@ class MotorLargeWidget(object):
         self.axle_image_current_angle = self.angle.get()
         self.axle_image_rotated = self.rotate_photo_image(self.axle_image, self.axle_image_current_angle)
         self.canvas_axle_image = self.canvas.create_image(150, 336, image=self.axle_image_rotated)
+
+
+
+# Base widget for additional motors and sensors.
+class PortAccessoryWidget(object):
+    def __init__(self, port, title, image_path, label_text, from_val, to_val, tick):
+        self.window = tkinter.Toplevel()
+        self.window.title(f"{title} : {port}")
+        self.window.resizable(False, False)
+        def on_closing():
+            simulator_gui().ports[port] = None
+            self.window.destroy()
+        self.window.protocol("WM_DELETE_WINDOW", on_closing)
+        self.canvas = tkinter.Canvas(self.window, width=300, height=320)
+        self.background_image = tkinter.PhotoImage(file=image_path)
+        self.canvas.create_image(150, 160, image=self.background_image)
+        self.canvas.grid(column=0, row=0)
+        self.label = tkinter.Label(self.window, text=label_text)
+        self.label.grid(column=0, row=1)
+        self.value = tkinter.Scale(self.window, from_=from_val, to=to_val, length=200, tickinterval=tick, orient=tkinter.HORIZONTAL)
+        self.value.grid(column=0, row=2)
+
+    def update(self):
+        pass
+
+class MotorMediumWidget(PortAccessoryWidget):
+    def __init__(self, port):
+        super().__init__(port, "Medium Motor", "./images/motor-medium.png", "Angle (deg)", 0, 360, 180)
+
+class ColorSensorWidget(PortAccessoryWidget):
+    COLORS = ["Black", "Magenta", "Purple", "Blue", "Azure", "Turquoise", "Green", "Yellow", "Orange", "Red", "White"]
+    def __init__(self, port):
+        super().__init__(port, "Color Sensor", "./images/sensor-colour.png", "Reflected Light (%)", 0, 100, 20)
+        self.sensor_mode = tkinter.IntVar(value=1)
+        frame = tkinter.Frame(self.window)
+        frame.grid(column=0, row=3, pady=4)
+        tkinter.Radiobutton(frame, text="Color (0-10)", variable=self.sensor_mode, value=0, command=lambda: self.set_mode(0)).pack(side=tkinter.LEFT)
+        tkinter.Radiobutton(frame, text="Light (0-100%)", variable=self.sensor_mode, value=1, command=lambda: self.set_mode(1)).pack(side=tkinter.LEFT)
+        self.value.configure(command=self._on_slide)
+
+    def set_mode(self, mode):
+        self.sensor_mode.set(mode)
+        if mode == 0:
+            self.value.configure(from_=0, to=10, tickinterval=2)
+            self.value.set(min(10, self.value.get()))
+        else:
+            self.value.configure(from_=0, to=100, tickinterval=20)
+        self._on_slide(self.value.get())
+
+    def _on_slide(self, val):
+        v = int(val)
+        if self.sensor_mode.get() == 0:
+            name = self.COLORS[v] if 0 <= v < len(self.COLORS) else ""
+            self.label.configure(text=f"Color ID: {v} ({name})")
+        else:
+            self.label.configure(text=f"Reflected Light: {v}%")
+
+class DistanceSensorWidget(PortAccessoryWidget):
+    def __init__(self, port):
+        super().__init__(port, "Distance Sensor", "./images/sensor-depth.png", "Distance (cm)", 0, 200, 50)
+
+class ForceSensorWidget(PortAccessoryWidget):
+    def __init__(self, port):
+        super().__init__(port, "Force Sensor", "./images/sensor-force.png", "Force (N)", 0, 10, 2)
 
 
 # The core of the simulator, provides access to the simulated hardware and runs the graphical user interface.
@@ -348,7 +415,7 @@ class simulator_gui(metaclass=singleton):
         print("Starting the main loop...")
         self.ready = True
         if (not self.script_path == ""):
-            self.load_script(self.script_path)
+            self.window.after(100, lambda: self.load_script(self.script_path))
         while self.closing == False:
             self.window.update_idletasks()
             self.window.update()
@@ -431,9 +498,15 @@ class simulator_gui(metaclass=singleton):
             sys.stdout = open(self.output_path, 'w')
 
         # Run the script.
+        self.last_script_path = script_path
+        self.is_running = True
+        self.stop_requested = False
         try:
             runpy.run_path(script_path, run_name='__main__')
+        except ScriptStopped:
+            print("Script stopped by user.")
         finally:
+            self.is_running = False
             if (not self.output_path == ""):
                 sys.stdout = stdout_temp
             # Restore the hub state.
@@ -457,6 +530,12 @@ class simulator_gui(metaclass=singleton):
         except:
             print("Failed to capture screenshot, ensure you have the mss package installed.")
 
+    def on_center_button_press(self):
+        if getattr(self, "is_running", False):
+            self.stop_requested = True
+        elif getattr(self, "last_script_path", None):
+            self.window.after(50, lambda: self.load_script(self.last_script_path))
+
     def reset_state(self):
         self.loaded_modules = dict()
         self.battery_charging = True
@@ -465,7 +544,9 @@ class simulator_gui(metaclass=singleton):
         self.gyroscope = (0.0, 0.0, 0.0)
         self.bluetooth_on_press = [lambda: print("bt down")]
         self.bluetooth_on_release = [lambda: print("bt up")]
-        self.button_on_press = [lambda: print("main down")]
+        self.ScriptStopped = ScriptStopped
+        self.stop_requested = False
+        self.button_on_press = [self.on_center_button_press]
         self.button_on_release = [lambda: print("main up")]
         self.left_on_press = [lambda: print("left down")]
         self.left_on_release = [lambda: print("left up")]
@@ -474,12 +555,23 @@ class simulator_gui(metaclass=singleton):
 
     def set_port_accessory(self, port):
         print(f"Configuring a port accessory on port {port}...")
-        # TODO: Add/Remote a port accessory properly...
+        def attach(widget_cls):
+            if self.ports[port]:
+                self.ports[port].window.destroy()
+                self.ports[port] = None
+            if widget_cls is not None:
+                self.ports[port] = widget_cls(port)
+
+        menu = tkinter.Menu(self.window, tearoff=0)
+        menu.add_command(label="Large Motor", command=lambda: attach(MotorLargeWidget))
+        menu.add_command(label="Medium Motor", command=lambda: attach(MotorMediumWidget))
+        menu.add_command(label="Color Sensor", command=lambda: attach(ColorSensorWidget))
+        menu.add_command(label="Distance Sensor", command=lambda: attach(DistanceSensorWidget))
+        menu.add_command(label="Force Sensor", command=lambda: attach(ForceSensorWidget))
         if self.ports[port]:
-            self.ports[port].window.destroy()
-            self.ports[port] = None
-        else:
-            self.ports[port] = MotorLargeWidget(port)
+            menu.add_separator()
+            menu.add_command(label="Disconnect", command=lambda: attach(None))
+        menu.tk_popup(self.window.winfo_pointerx(), self.window.winfo_pointery())
 
     def add_bluetooth_callbacks(self, on_press, on_release):
         self.bluetooth_on_press.append(on_press)
